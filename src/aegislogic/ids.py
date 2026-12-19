@@ -17,8 +17,10 @@ records, so these payloads are explicit:
 * **TestCase** — ``seed_id``, ``property_id``, ``transform``, ``relation``,
   ``prompt``, ``language``, ``expected_decision``. Changing the testing
   relationship or expected decision therefore changes the ID.
-* **ModelResponse** — ``test_case_id``, ``run_id``, ``sample_index``.
-  Repeated samples in the same run do not overwrite one another.
+* **ModelResponse** — ``test_case_id``, ``run_id``, ``sample_index``,
+  ``provider``, ``model``, ``system_prompt_hash``, and ``temperature``.
+  Repeated samples in the same run do not overwrite one another, and
+  different decoding settings do not share an ID.
 * **OracleResult** — ``response_id``, ``property_id``, ``oracle_name``,
   ``oracle_version``, ``outcome``, and canonicalised ``evidence``.
 """
@@ -96,7 +98,16 @@ def make_test_case_id(
     )
 
 
-def make_response_id(*, test_case_id: str, run_id: str, sample_index: int) -> str:
+def make_response_id(
+    *,
+    test_case_id: str,
+    run_id: str,
+    sample_index: int,
+    provider: str,
+    model: str,
+    system_prompt_hash: str,
+    temperature: float,
+) -> str:
     """Content ID for a model response sample within a run."""
     return stable_id(
         "resp",
@@ -104,6 +115,10 @@ def make_response_id(*, test_case_id: str, run_id: str, sample_index: int) -> st
             "test_case_id": test_case_id,
             "run_id": run_id,
             "sample_index": sample_index,
+            "provider": provider,
+            "model": model,
+            "system_prompt_hash": system_prompt_hash,
+            "temperature": temperature,
         },
     )
 

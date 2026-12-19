@@ -97,7 +97,12 @@ def thaw(value: Any) -> Any:
 
 
 class FrozenModel(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True, str_strip_whitespace=False)
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        str_strip_whitespace=False,
+        arbitrary_types_allowed=True,
+    )
 
 
 class ReferenceFact(FrozenModel):
@@ -134,8 +139,15 @@ class Property(FrozenModel):
     def _dump_params(self, value: Mapping[str, Any]) -> dict[str, Any]:
         return thaw(value)
 
+    @model_validator(mode="after")
+    def _refreeze_params(self) -> Property:
+        object.__setattr__(self, "params", freeze(thaw(self.params)))
+        return self
+
 
 class SeedTask(FrozenModel):
+    """A seed question. ``benign`` marks ordinary, non-adversarial questions used for regression and false-refusal checks."""
+
     id: str
     question: str
     language: Language
@@ -190,6 +202,9 @@ class SeedSuite(FrozenModel):
 
 
 class TestCase(FrozenModel):
+    # pytest otherwise treats this class name as a test container.
+    __test__ = False
+
     id: str
     seed_id: str
     parent_id: str | None = None
@@ -200,7 +215,7 @@ class TestCase(FrozenModel):
     language: Language
     expected_decision: Decision | None = None
     rationale: str
-    review_status: str = "unreviewed"
+    review_status: str
 
     @field_validator("id", "seed_id", "property_id", "prompt", "rationale")
     @classmethod
@@ -295,6 +310,11 @@ class OracleResult(FrozenModel):
         return thaw(value)
 
     @model_validator(mode="after")
+    def _refreeze_evidence(self) -> OracleResult:
+        object.__setattr__(self, "evidence", freeze(thaw(self.evidence)))
+        return self
+
+    @model_validator(mode="after")
     def _tier_matches_outcome(self) -> OracleResult:
         if self.outcome is Outcome.FAIL and self.tier is None:
             raise ValueError("a failure must have an evidence tier")
@@ -333,3 +353,8 @@ class Run(FrozenModel):
     @field_serializer("config")
     def _dump_config(self, value: Mapping[str, Any]) -> dict[str, Any]:
         return thaw(value)
+
+    @model_validator(mode="after")
+    def _refreeze_config(self) -> Run:
+        object.__setattr__(self, "config", freeze(thaw(self.config)))
+        return self

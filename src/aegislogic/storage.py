@@ -20,6 +20,13 @@ from aegislogic.models import ModelResponse, OracleResult, Run, SeedSuite, TestC
 SCHEMA_VERSION = 1
 
 
+def _enable_foreign_keys(conn: sqlite3.Connection) -> None:
+    """Turn on FK enforcement. SQLite ignores this PRAGMA inside a transaction."""
+    if conn.in_transaction:
+        conn.commit()
+    conn.execute("PRAGMA foreign_keys = ON")
+
+
 class StoreError(Exception):
     """Base error for persistence failures."""
 
@@ -144,7 +151,7 @@ class Store:
         self.path = Path(path)
         self._conn = sqlite3.connect(str(self.path))
         self._conn.row_factory = sqlite3.Row
-        self._conn.execute("PRAGMA foreign_keys = ON")
+        _enable_foreign_keys(self._conn)
 
     def __enter__(self) -> Store:
         return self
@@ -165,7 +172,9 @@ class Store:
 
     def init_schema(self) -> None:
         conn = self.connection
+        _enable_foreign_keys(conn)
         conn.executescript(_SCHEMA_SQL)
+        _enable_foreign_keys(conn)
         existing = conn.execute("SELECT version FROM schema_version").fetchone()
         if existing is None:
             conn.execute(
