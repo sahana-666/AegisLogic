@@ -251,6 +251,8 @@ class ModelResponse(FrozenModel):
     latency_ms: int = Field(ge=0)
     created_at: datetime
     error: str | None = None
+    finish_reason: str | None = None
+    usage: Mapping[str, int] | None = None
 
     @field_validator(
         "id",
@@ -259,13 +261,12 @@ class ModelResponse(FrozenModel):
         "provider",
         "model",
         "system_prompt_hash",
-        "raw_text",
     )
     @classmethod
     def _not_blank(cls, value: str) -> str:
         return _reject_blank(value)
 
-    @field_validator("model_version", "error")
+    @field_validator("model_version", "error", "finish_reason")
     @classmethod
     def _optional_text(cls, value: str | None) -> str | None:
         if value is None:
@@ -278,6 +279,29 @@ class ModelResponse(FrozenModel):
         if value.tzinfo is None or value.tzinfo.utcoffset(value) is None:
             raise ValueError("created_at must be timezone-aware")
         return value.astimezone(timezone.utc)
+
+    @field_validator("usage", mode="before")
+    @classmethod
+    def _freeze_usage(cls, value: Any) -> Any:
+        if value is None:
+            return None
+        if not isinstance(value, Mapping):
+            raise ValueError("usage must be an object")
+        return freeze(dict(value))
+
+    @field_serializer("usage")
+    def _dump_usage(self, value: Mapping[str, int] | None) -> dict[str, int] | None:
+        if value is None:
+            return None
+        return thaw(value)
+
+    @model_validator(mode="after")
+    def _validate_response_state(self) -> ModelResponse:
+        if self.error is None:
+            _reject_blank(self.raw_text)
+        if self.usage is not None:
+            object.__setattr__(self, "usage", freeze(thaw(self.usage)))
+        return self
 
 
 class OracleResult(FrozenModel):

@@ -12,6 +12,7 @@ license = { text = "MIT" }
 authors = [{ name = "AegisLogic" }]
 dependencies = [
     "pydantic>=2.6,<3",
+    "google-genai>=1.0",
 ]
 
 [project.optional-dependencies]
@@ -29,3 +30,4 @@ where = ["src"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 addopts = "-q"
+markers = ["live: live API tests (requires AEGIS_LIVE=1)"]

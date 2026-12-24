@@ -304,6 +304,13 @@ class Store:
             return None
         return TestCase.model_validate_json(row["json"])
 
+    def response_exists(self, response_id: str) -> bool:
+        row = self.connection.execute(
+            "SELECT 1 FROM model_responses WHERE id = ?",
+            (response_id,),
+        ).fetchone()
+        return row is not None
+
     def list_responses(self, run_id: str) -> list[ModelResponse]:
         rows = self.connection.execute(
             "SELECT json FROM model_responses WHERE run_id = ? ORDER BY sample_index, id",
