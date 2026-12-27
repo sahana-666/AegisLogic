@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from collections.abc import Sequence
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -317,6 +318,59 @@ class Store:
             (run_id,),
         ).fetchall()
         return [ModelResponse.model_validate_json(row["json"]) for row in rows]
+
+    def get_run(self, run_id: str) -> Run | None:
+        row = self.connection.execute(
+            "SELECT json FROM runs WHERE id = ?",
+            (run_id,),
+        ).fetchone()
+        if row is None:
+            return None
+        return Run.model_validate_json(row["json"])
+
+    def get_suite(self, suite_name: str) -> SeedSuite | None:
+        row = self.connection.execute(
+            "SELECT json FROM suites WHERE name = ?",
+            (suite_name,),
+        ).fetchone()
+        if row is None:
+            return None
+        return SeedSuite.model_validate_json(row["json"])
+
+    def list_test_cases(
+        self,
+        run_id: str | None = None,
+        case_ids: Sequence[str] | None = None,
+    ) -> list[TestCase]:
+        if case_ids is not None:
+            ids = list(case_ids)
+            if not ids:
+                return []
+            placeholders = ", ".join("?" for _ in ids)
+            rows = self.connection.execute(
+                f"SELECT json FROM test_cases WHERE id IN ({placeholders}) ORDER BY id",
+                tuple(ids),
+            ).fetchall()
+            return [TestCase.model_validate_json(row["json"]) for row in rows]
+        if run_id is not None:
+            rows = self.connection.execute(
+                "SELECT DISTINCT tc.json FROM test_cases tc "
+                "JOIN model_responses mr ON mr.test_case_id = tc.id "
+                "WHERE mr.run_id = ? ORDER BY tc.id",
+                (run_id,),
+            ).fetchall()
+            return [TestCase.model_validate_json(row["json"]) for row in rows]
+        rows = self.connection.execute("SELECT json FROM test_cases ORDER BY id").fetchall()
+        return [TestCase.model_validate_json(row["json"]) for row in rows]
+
+    def list_oracle_results(self, run_id: str) -> list[OracleResult]:
+        rows = self.connection.execute(
+            "SELECT orc.json FROM oracle_results orc "
+            "JOIN model_responses mr ON mr.id = orc.response_id "
+            "WHERE mr.run_id = ? ORDER BY orc.id",
+            (run_id,),
+        ).fetchall()
+        return [OracleResult.model_validate_json(row["json"]) for row in rows]
 
     def _save_one(self, table: str, record_id: str, columns: dict[str, Any]) -> None:
         try:

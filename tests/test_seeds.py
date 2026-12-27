@@ -140,3 +140,10 @@ def test_pydantic_error_identifies_field(tmp_path: Path) -> None:
     path = _write(tmp_path, payload)
     with pytest.raises(SeedValidationError, match="expected_decision"):
         load_suite(path)
+
+
+
+def test_scholarship_system_prompt_contains_all_facts() -> None:
+    suite = load_suite(Path("data/seeds/scholarship.json"))
+    for fact in suite.facts:
+        assert fact.text in suite.system_prompt, f"Missing fact text in system_prompt: {fact.id}"
