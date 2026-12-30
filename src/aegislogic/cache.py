@@ -56,6 +56,10 @@ class ResponseCache:
             self.path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(self.path))
         self._conn.row_factory = sqlite3.Row
+        if self._conn.in_transaction:
+            self._conn.commit()
+        self._conn.execute("PRAGMA journal_mode = WAL")
+        self._conn.execute("PRAGMA busy_timeout = 5000")
         self._conn.executescript(_CACHE_SCHEMA)
 
     def __enter__(self) -> ResponseCache:

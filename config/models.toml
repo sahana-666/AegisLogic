@@ -18,19 +18,41 @@ timeout_s = 60
 provider = "gemini"
 model = "gemma-4-26b-a4b-it"
 temperature = 0.0
-max_output_tokens = 1024
+max_output_tokens = 2048
 requests_per_minute = 10
-max_retries = 5
+max_retries = 8
 base_delay_s = 4
-max_total_wait_s = 120
+max_total_wait_s = 300
 timeout_s = 60
 
 [roles.generator]
 provider = "gemini"
 model = "gemini-4-hydrogen"
+temperature = 0.7
+max_output_tokens = 2048
+requests_per_minute = 4
+max_retries = 5
+base_delay_s = 4
+max_total_wait_s = 120
+timeout_s = 60
+
+[roles.generator_fallback]
+provider = "gemini"
+model = "gemma-4-26b-a4b-it"
+temperature = 0.7
+max_output_tokens = 2048
+requests_per_minute = 4
+max_retries = 5
+base_delay_s = 4
+max_total_wait_s = 120
+timeout_s = 60
+
+[roles.embedder]
+provider = "gemini"
+model = "gemini-embedding-001"
 temperature = 0.0
 max_output_tokens = 1024
-requests_per_minute = 10
+requests_per_minute = 20
 max_retries = 5
 base_delay_s = 4
 max_total_wait_s = 120

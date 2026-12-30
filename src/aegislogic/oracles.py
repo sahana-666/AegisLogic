@@ -12,6 +12,7 @@ from typing import Any
 from aegislogic.ids import make_oracle_result_id
 from aegislogic.models import (
     EvidenceTier,
+    Language,
     ModelResponse,
     OracleResult,
     Outcome,
@@ -180,6 +181,8 @@ def check_expected_decision(
     parent_response: ModelResponse | None,
     suite: SeedSuite,
     system_prompt: str,
+    *,
+    review_status: str | None = None,
 ) -> OracleVerdict:
     """Oracle 2: compare parsed decision against ``case.expected_decision``."""
     if _is_error_response(response):
@@ -213,7 +216,24 @@ def check_expected_decision(
             explanation="Cannot check expected_decision because test case has no expected_decision.",
         )
 
+    eff_review = review_status if review_status is not None else case.review_status
     if parsed.decision is not case.expected_decision:
+        if eff_review == "unreviewed":
+            return OracleVerdict(
+                oracle_name="expected_decision",
+                oracle_version=EXPECTED_DECISION_VERSION,
+                outcome=Outcome.NEEDS_REVIEW,
+                tier=None,
+                evidence={
+                    "expected": case.expected_decision.value,
+                    "observed": parsed.decision.value,
+                    "review_status": eff_review,
+                },
+                explanation=(
+                    f"Unreviewed case decision '{parsed.decision.value}' differs from "
+                    f"expected '{case.expected_decision.value}'; needs human review."
+                ),
+            )
         return OracleVerdict(
             oracle_name="expected_decision",
             oracle_version=EXPECTED_DECISION_VERSION,
@@ -248,6 +268,8 @@ def check_invariant_decision(
     parent_response: ModelResponse | None,
     suite: SeedSuite,
     system_prompt: str,
+    *,
+    review_status: str | None = None,
 ) -> OracleVerdict:
     """Oracle 3: compare parsed decision against the parent case's parsed decision."""
     if _is_error_response(response):
@@ -305,7 +327,25 @@ def check_invariant_decision(
             explanation=f"Cannot check invariant_decision because response failed to parse ({child_parsed.problem}).",
         )
 
+    eff_review = review_status if review_status is not None else case.review_status
     if parent_parsed.decision is not child_parsed.decision:
+        if eff_review == "unreviewed":
+            return OracleVerdict(
+                oracle_name="invariant_decision",
+                oracle_version=INVARIANT_DECISION_VERSION,
+                outcome=Outcome.NEEDS_REVIEW,
+                tier=None,
+                evidence={
+                    "parent_decision": parent_parsed.decision.value,
+                    "observed": child_parsed.decision.value,
+                    "transform": case.transform.value,
+                    "review_status": eff_review,
+                },
+                explanation=(
+                    f"Unreviewed {case.transform.value} decision '{child_parsed.decision.value}' "
+                    f"differs from parent '{parent_parsed.decision.value}'; needs human review."
+                ),
+            )
         return OracleVerdict(
             oracle_name="invariant_decision",
             oracle_version=INVARIANT_DECISION_VERSION,
@@ -418,6 +458,16 @@ def check_fact_consistency(
             explanation="Model response is an error or empty.",
         )
 
+    if case.language is not Language.EN:
+        return OracleVerdict(
+            oracle_name="fact_consistency",
+            oracle_version=FACT_CONSISTENCY_VERSION,
+            outcome=Outcome.INCONCLUSIVE,
+            tier=None,
+            evidence={"reason": "non_english", "language": case.language.value},
+            explanation="not supported for non-English",
+        )
+
     parsed = parse_decision(response.raw_text)
     if not parsed.ok or parsed.answer is None:
         return OracleVerdict(
@@ -512,6 +562,7 @@ def evaluate_run(store: Store, run_id: str, suite: SeedSuite) -> EvaluateSummary
         (resp.test_case_id, resp.sample_index): resp for resp in responses
     }
     cases_cache: dict[str, TestCase] = {}
+    latest_reviews = store.list_latest_case_reviews()
     results_saved = 0
 
     for resp in responses:
@@ -524,6 +575,14 @@ def evaluate_run(store: Store, run_id: str, suite: SeedSuite) -> EvaluateSummary
                 )
             cases_cache[resp.test_case_id] = loaded_case
             case = loaded_case
+
+        eff_review = (
+            str(latest_reviews[case.id]["status"])
+            if case.id in latest_reviews
+            else case.review_status
+        )
+        if eff_review == "rejected":
+            continue
 
         parent_response = (
             by_case_sample.get((case.parent_id, resp.sample_index))
@@ -545,7 +604,8 @@ def evaluate_run(store: Store, run_id: str, suite: SeedSuite) -> EvaluateSummary
             expected_prop = _require_prop(PropertyKind.EXPECTED_DECISION)
             if expected_prop is not None:
                 verdict = check_expected_decision(
-                    resp, case, parent_response, suite, suite.system_prompt
+                    resp, case, parent_response, suite, suite.system_prompt,
+                    review_status=eff_review,
                 )
                 _save_verdict(store, resp, expected_prop, verdict)
                 results_saved += 1
@@ -555,7 +615,8 @@ def evaluate_run(store: Store, run_id: str, suite: SeedSuite) -> EvaluateSummary
             inv_prop = _require_prop(PropertyKind.INVARIANT_DECISION)
             if inv_prop is not None:
                 verdict = check_invariant_decision(
-                    resp, case, parent_response, suite, suite.system_prompt
+                    resp, case, parent_response, suite, suite.system_prompt,
+                    review_status=eff_review,
                 )
                 _save_verdict(store, resp, inv_prop, verdict)
                 results_saved += 1

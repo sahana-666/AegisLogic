@@ -5,6 +5,8 @@ from __future__ import annotations
 import os
 import re
 import time
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 from typing import Any
 
 from aegislogic.adapters.base import AdapterResult, ErrorKind
@@ -116,6 +118,46 @@ def map_gemini_exception(exc: Exception, api_key: str | None = None) -> tuple[Er
     return ErrorKind.UNKNOWN, message
 
 
+def extract_retry_after_seconds(exc: Exception) -> float | None:
+    """Extract Retry-After delay in seconds from exception headers or message, if present."""
+    headers = getattr(exc, "headers", None)
+    if headers is None:
+        resp = getattr(exc, "response", None)
+        headers = getattr(resp, "headers", None) if resp is not None else None
+    if headers is not None:
+        raw_val = None
+        for key in ("Retry-After", "retry-after", "RETRY-AFTER"):
+            if hasattr(headers, "get"):
+                raw_val = headers.get(key)
+                if raw_val is not None:
+                    break
+        if raw_val is not None:
+            text = str(raw_val).strip()
+            try:
+                val = float(text)
+                if val > 0:
+                    return val
+            except ValueError:
+                pass
+            try:
+                dt = parsedate_to_datetime(text)
+                if dt.tzinfo is None:
+                    dt = dt.replace(tzinfo=timezone.utc)
+                delta = (dt - datetime.now(timezone.utc)).total_seconds()
+                if delta > 0:
+                    return delta
+            except Exception:
+                pass
+
+    msg = str(exc)
+    match = re.search(r"retry[- ]after[:\s]+(\d+(?:\.\d+)?)\s*s?", msg, re.IGNORECASE)
+    if match:
+        val = float(match.group(1))
+        if val > 0:
+            return val
+    return None
+
+
 class GeminiAdapter:
     """ModelAdapter backed by google-genai."""
 
@@ -166,10 +208,12 @@ class GeminiAdapter:
             )
         except Exception as exc:
             kind, msg = map_gemini_exception(exc, self._api_key)
+            retry_after = extract_retry_after_seconds(exc) if kind is ErrorKind.RATE_LIMITED else None
             return AdapterResult(
                 error_kind=kind,
                 error_message=msg,
                 latency_ms=int((time.monotonic() - start) * 1000),
+                retry_after_s=retry_after,
             )
 
         config = genai_types.GenerateContentConfig(
@@ -185,10 +229,12 @@ class GeminiAdapter:
             )
         except Exception as exc:
             kind, msg = map_gemini_exception(exc, self._api_key)
+            retry_after = extract_retry_after_seconds(exc) if kind is ErrorKind.RATE_LIMITED else None
             return AdapterResult(
                 error_kind=kind,
                 error_message=msg,
                 latency_ms=int((time.monotonic() - start) * 1000),
+                retry_after_s=retry_after,
             )
 
         latency_ms = int((time.monotonic() - start) * 1000)

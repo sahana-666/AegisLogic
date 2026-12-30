@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from aegislogic.adapters.base import RETRYABLE_ERROR_KINDS, AdapterResult, ModelAdapter
+from aegislogic.adapters.base import RETRYABLE_ERROR_KINDS, AdapterResult, ErrorKind, ModelAdapter
 from aegislogic.ratelimit import RateLimiter
 
 
@@ -29,6 +29,7 @@ class RetryPolicy:
     base_delay_s: float = 4.0
     max_total_wait_s: float = 120.0
     jitter_fraction: float = 0.25
+    rate_limit_min_wait_s: float = 0.0
 
 
 def call_with_retry(
@@ -72,7 +73,13 @@ def call_with_retry(
 
         raw_delay = policy.base_delay_s * (2 ** (attempts - 1))
         jitter = raw_delay * policy.jitter_fraction * rand()
-        delay = min(raw_delay + jitter, remaining_budget)
+        candidate_delay = raw_delay + jitter
+        if result.error_kind is ErrorKind.RATE_LIMITED:
+            if result.retry_after_s is not None and result.retry_after_s > 0:
+                candidate_delay = max(candidate_delay, result.retry_after_s)
+            elif policy.rate_limit_min_wait_s > 0:
+                candidate_delay = max(candidate_delay, policy.rate_limit_min_wait_s)
+        delay = min(candidate_delay, remaining_budget)
         if delay > 0:
             sleep(delay)
             total_wait += delay

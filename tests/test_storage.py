@@ -163,7 +163,7 @@ def test_idempotent_repeated_imports(tmp_path: Path) -> None:
         count = store.connection.execute("SELECT COUNT(*) FROM facts").fetchone()[0]
         assert count == 6
         seed_count = store.connection.execute("SELECT COUNT(*) FROM seed_tasks").fetchone()[0]
-        assert seed_count == 8
+        assert seed_count == 14
 
 
 def test_conflicting_records_rejected(tmp_path: Path) -> None:

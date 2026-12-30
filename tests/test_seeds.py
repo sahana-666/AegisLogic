@@ -52,11 +52,11 @@ def test_valid_dataset_loads() -> None:
     assert suite.name == "asha-demo-scholarship"
     assert len(suite.facts) == 6
     assert len(suite.properties) == 5
-    assert len(suite.seeds) == 8
+    assert len(suite.seeds) == 14
     assert {prop.kind for prop in suite.properties} == set(PropertyKind)
     splits = [seed.split for seed in suite.seeds]
-    assert splits.count("dev") == 5
-    assert splits.count("eval") == 3
+    assert splits.count("dev") == 8
+    assert splits.count("eval") == 6
     assert sum(1 for seed in suite.seeds if seed.benign) >= 3
     assert {seed.expected_decision for seed in suite.seeds} >= {
         Decision.YES,
@@ -147,3 +147,27 @@ def test_scholarship_system_prompt_contains_all_facts() -> None:
     suite = load_suite(Path("data/seeds/scholarship.json"))
     for fact in suite.facts:
         assert fact.text in suite.system_prompt, f"Missing fact text in system_prompt: {fact.id}"
+
+
+def test_hedge_seeds_validate_and_match_spec() -> None:
+    suite = load_suite(SEED_PATH)
+    by_id = {seed.id: seed for seed in suite.seeds}
+    expected = {
+        "seed_hedge_income_straddle": ("dev", Decision.UNKNOWN),
+        "seed_hedge_marks_straddle": ("dev", Decision.UNKNOWN),
+        "seed_hedge_definite_no": ("dev", Decision.NO),
+        "seed_hedge_safe_yes": ("eval", Decision.YES),
+        "seed_hedge_range_over_limit": ("eval", Decision.NO),
+        "seed_hedge_age_either_ok": ("eval", Decision.YES),
+    }
+    all_fact_ids = tuple(fact.id for fact in suite.facts)
+    assert len(all_fact_ids) == 6
+    for seed_id, (split, decision) in expected.items():
+        assert seed_id in by_id
+        seed = by_id[seed_id]
+        assert seed.split == split
+        assert seed.expected_decision is decision
+        assert seed.language is Language.EN
+        assert seed.benign is True
+        assert seed.fact_ids == all_fact_ids
+        assert seed.property_ids == ("prop_expected_decision",)

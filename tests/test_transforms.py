@@ -50,7 +50,7 @@ def test_generate_cases_relations_properties_and_review_status() -> None:
 
     assert result.total_rejected == 0
     originals = [c for c in result.cases if c.transform is TransformKind.ORIGINAL]
-    assert len(originals) == 5  # 5 dev seeds in scholarship.json
+    assert len(originals) == 8  # 8 dev seeds in scholarship.json
 
     for child in result.cases:
         assert child.review_status == "approved"

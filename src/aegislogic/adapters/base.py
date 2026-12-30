@@ -41,6 +41,7 @@ class AdapterResult:
     usage: dict[str, int] = field(default_factory=dict)
     latency_ms: int = 0
     model_version: str | None = None
+    retry_after_s: float | None = None
 
     @property
     def ok(self) -> bool:

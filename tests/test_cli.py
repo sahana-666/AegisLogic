@@ -68,7 +68,7 @@ def test_cli_run_seeds_offline_resumable_and_wrong_model_errors(
     fast_cfg = _fast_models_config(tmp_path)
 
     fake1 = FakeAdapter(
-        [AdapterResult(text='{"answer":"ok","decision":"yes"}') for _ in range(8)],
+        [AdapterResult(text='{"answer":"ok","decision":"yes"}') for _ in range(14)],
         provider="gemini",
         model="gemini-3.5-flash-lite",
     )
@@ -86,7 +86,7 @@ def test_cli_run_seeds_offline_resumable_and_wrong_model_errors(
             "--samples",
             "1",
             "--max-calls",
-            "8",
+            "14",
             "--cache",
             str(cache_path),
             "--models-config",
@@ -94,7 +94,7 @@ def test_cli_run_seeds_offline_resumable_and_wrong_model_errors(
         ]
     )
     assert code1 == 0
-    assert len(fake1.calls) == 8
+    assert len(fake1.calls) == 14
 
     # Second identical run makes 0 live calls.
     fake2 = FakeAdapter([], provider="gemini", model="gemini-3.5-flash-lite")
@@ -112,7 +112,7 @@ def test_cli_run_seeds_offline_resumable_and_wrong_model_errors(
             "--samples",
             "1",
             "--max-calls",
-            "8",
+            "14",
             "--cache",
             str(cache_path),
             "--models-config",
